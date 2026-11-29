@@ -4,6 +4,7 @@ import { toast } from 'react-toastify'
 import { useState, useEffect } from 'react'
 import { assets } from '../assets/admin_assets/assets'
 import { useNavigate } from 'react-router-dom'
+import { jsPDF } from 'jspdf'
 
 const TableList = ({ token }) => {
 
@@ -51,13 +52,15 @@ const TableList = ({ token }) => {
     try {
       const response = await axios.get(backendUrl + `/api/table/qr/${id}`, { headers: { token } })
       if (response.data.success) {
-        const link = document.createElement('a')
-        link.href = response.data.qrCode
-        link.download = `table-${number}-qr.png`
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-        toast.success(`QR Table ${number} téléchargé`)
+        const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [60, 80] })
+        const pageWidth = 60
+        const qrSize = 45
+        doc.addImage(response.data.qrCode, 'PNG', (pageWidth - qrSize) / 2, 10, qrSize, qrSize)
+        doc.setFont('helvetica', 'bold')
+        doc.setFontSize(18)
+        doc.text(`Table ${number}`, pageWidth / 2, 10 + qrSize + 12, { align: 'center' })
+        doc.save(`table-${number}-qr.pdf`)
+        toast.success(`QR Table ${number} téléchargé en PDF`)
       } else {
         toast.error(response.data.message)
       }
@@ -105,7 +108,7 @@ const TableList = ({ token }) => {
             <b>Statut</b>
             <b>QR Code</b>
             <b>Action</b>
-            <b className='text-center'>Download QR</b>
+            <b className='text-center'>Download PDF</b>
           </div>
         )}
 
@@ -168,7 +171,7 @@ const TableList = ({ token }) => {
                 onClick={() => downloadQr(item._id, item.number)}
                 className='text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded hover:bg-amber-200'
               >
-                📥 QR
+                📄 PDF
               </button>
             </div>
           ))
