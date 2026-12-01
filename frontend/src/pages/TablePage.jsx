@@ -89,7 +89,7 @@ const TablePage = () => {
 
   return (
     <div className="min-h-screen bg-brown-50 text-gray-900">
-      <header className="bg-brown-900 text-white py-4 px-4 flex items-center justify-between sticky top-0">
+      <header className="bg-brown-900 text-white py-4 px-4 flex items-center justify-between sticky z-50 top-0">
         <button
           onClick={() => window.location.href = `${clientsite}/`}
           className="flex items-center gap-2 text-amber-200 hover:text-white text-sm font-medium"
