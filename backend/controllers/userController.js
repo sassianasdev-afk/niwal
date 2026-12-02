@@ -3,7 +3,6 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken'
 import { adminJwtSecret } from '../config/jwt.js'
 import userModel from "../models/userModel.js";
-import adminModel from "../models/adminModel.js";
 
 const createToken = (id) => {
     return jwt.sign({ id }, process.env.JWT_SECRET)
@@ -88,7 +87,7 @@ const registerUser = async (req, res) => {
     }
 }
 
-// route for admin login
+// route for admin login (credentials come only from the .env file)
 const adminLogin = async (req, res) => {
     try {
 
@@ -98,41 +97,16 @@ const adminLogin = async (req, res) => {
             return res.json({ success: false, message: "Identifiants invalides" })
         }
 
-        let admin = await adminModel.findOne({ email })
+        const isEnvAdmin =
+            email === process.env.ADMIN_EMAIL &&
+            password === process.env.ADMIN_PASSWORD
 
-        // First login with the credentials from .env: create the admin account
-        // in the database so it can be updated later from the profile page.
-        if (!admin) {
-            const isEnvAdmin = email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASSWORD
-
-            if (isEnvAdmin) {
-                const adminCount = await adminModel.countDocuments()
-
-                if (adminCount === 0) {
-                    const salt = await bcrypt.genSalt(10)
-                    const hashedPassword = await bcrypt.hash(password, salt)
-
-                    admin = await adminModel.create({
-                        name: 'Admin',
-                        email,
-                        password: hashedPassword
-                    })
-                }
-            }
-        }
-
-        if (!admin) {
-            return res.json({ success: false, message: "Identifiants invalides" })
-        }
-
-        const isMatch = await bcrypt.compare(password, admin.password)
-
-        if (!isMatch) {
+        if (!isEnvAdmin) {
             return res.json({ success: false, message: "Identifiants invalides" })
         }
 
         const token = jwt.sign(
-            { id: admin._id, role: 'admin' },
+            { id: 'env-admin', role: 'admin' },
             adminJwtSecret(),
             {
                 expiresIn : '7d',

@@ -17,7 +17,6 @@ import TableAdd from './pages/TableAdd'
 import TableList from './pages/TableList'
 import Caisse from './pages/Caisse'
 import Barmen from './pages/Barmen'
-import Profile from './pages/Profile'
 
 export const backendUrl = import.meta.env.VITE_BACKEND_URL
 export const currency = 'MAD :'
@@ -70,7 +69,6 @@ const App = () => {
                   <Route path='/table/list' element={<TableList token={token} />} />
                   <Route path='/caisse' element={<Caisse token={token} />} />
                   <Route path='/barmen' element={<Barmen token={token} />} />
-                  <Route path='/profile' element={<Profile token={token} />} />
                 </Routes>
               </div>
             </div>
