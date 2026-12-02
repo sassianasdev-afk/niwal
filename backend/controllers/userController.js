@@ -1,7 +1,9 @@
 import validator from "validator";
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken'
+import { adminJwtSecret } from '../config/jwt.js'
 import userModel from "../models/userModel.js";
+import adminModel from "../models/adminModel.js";
 
 const createToken = (id) => {
     return jwt.sign({ id }, process.env.JWT_SECRET)
@@ -92,28 +94,53 @@ const adminLogin = async (req, res) => {
 
         const { email, password } = req.body
 
-        const isEmail = await ( email === process.env.ADMIN_EMAIL)
+        if (!email || !password) {
+            return res.json({ success: false, message: "Identifiants invalides" })
+        }
 
-        if (isEmail) {
+        let admin = await adminModel.findOne({ email })
 
-            const isMatch = await (password === process.env.ADMIN_PASSWORD)
+        // First login with the credentials from .env: create the admin account
+        // in the database so it can be updated later from the profile page.
+        if (!admin) {
+            const isEnvAdmin = email === process.env.ADMIN_EMAIL && password === process.env.ADMIN_PASSWORD
 
-            if (isMatch) {
-                const token = jwt.sign(
-                    { key: process.env.ADMIN_EMAIL + process.env.ADMIN_PASSWORD },
-                    process.env.JWT_SECRET,
-                    {
-                        expiresIn : '20m',
-                        algorithm: 'HS256'
-                    }
-                );
-                
+            if (isEnvAdmin) {
+                const adminCount = await adminModel.countDocuments()
 
-                return res.json({ success: true, token });
+                if (adminCount === 0) {
+                    const salt = await bcrypt.genSalt(10)
+                    const hashedPassword = await bcrypt.hash(password, salt)
+
+                    admin = await adminModel.create({
+                        name: 'Admin',
+                        email,
+                        password: hashedPassword
+                    })
+                }
             }
         }
 
-        res.json({ success: false, message: "Identifiants invalides" })
+        if (!admin) {
+            return res.json({ success: false, message: "Identifiants invalides" })
+        }
+
+        const isMatch = await bcrypt.compare(password, admin.password)
+
+        if (!isMatch) {
+            return res.json({ success: false, message: "Identifiants invalides" })
+        }
+
+        const token = jwt.sign(
+            { id: admin._id, role: 'admin' },
+            adminJwtSecret(),
+            {
+                expiresIn : '7d',
+                algorithm: 'HS256'
+            }
+        );
+
+        res.json({ success: true, token })
 
     } catch (error) {
         console.log(error);

@@ -16,23 +16,25 @@ import CategoryUpdate from './pages/CategoryUpdate'
 import TableAdd from './pages/TableAdd'
 import TableList from './pages/TableList'
 import Caisse from './pages/Caisse'
+import Barmen from './pages/Barmen'
+import Profile from './pages/Profile'
 
 export const backendUrl = import.meta.env.VITE_BACKEND_URL
 export const currency = 'MAD :'
 
 const App = () => {
 
-  const [token, setToken] = useState(localStorage.getItem('token') ? localStorage.getItem('token') : '');
+  const [token, setToken] = useState(localStorage.getItem('admin_token') ? localStorage.getItem('admin_token') : '');
 
   useEffect(() => {
-    localStorage.setItem('token', token)
+    localStorage.setItem('admin_token', token)
 
     const timer = setInterval(() => {
       try {
         if (token) {
           const { exp } = JSON.parse(atob(token.split('.')[1]))
           if (Date.now() > exp * 1000) {
-            localStorage.removeItem('token')
+            localStorage.removeItem('admin_token')
             setToken('')
           }
         }
@@ -67,6 +69,8 @@ const App = () => {
                   <Route path='/table/add' element={<TableAdd token={token} />} />
                   <Route path='/table/list' element={<TableList token={token} />} />
                   <Route path='/caisse' element={<Caisse token={token} />} />
+                  <Route path='/barmen' element={<Barmen token={token} />} />
+                  <Route path='/profile' element={<Profile token={token} />} />
                 </Routes>
               </div>
             </div>

@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken'
+import { adminJwtSecret } from '../config/jwt.js'
 
 const adminAuth = async (req,res,next) => {
     try {
@@ -11,13 +12,15 @@ const adminAuth = async (req,res,next) => {
         
         const token_decode = jwt.verify(
             token,
-            process.env.JWT_SECRET,
+            adminJwtSecret(),
             { algorithms: ['HS256'] }
         );
 
-        if (token_decode.key !== process.env.ADMIN_EMAIL + process.env.ADMIN_PASSWORD) {
+        if (token_decode.role !== 'admin' || !token_decode.id) {
             return res.json({success:false,message:"Not Authorized Login Again"})
         }
+
+        req.adminId = token_decode.id
 
         next()
 
