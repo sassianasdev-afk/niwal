@@ -12,6 +12,7 @@ import reviewRouter from './routes/reviewRoute.js'
 import categoryRouter from './routes/categoryRoute.js'
 import tableRouter from './routes/tableRoute.js'
 import printerRouter from './routes/printerRoute.js'
+import printAgentRouter from './routes/printAgentRoute.js'
 import dns from 'node:dns/promises'
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
@@ -38,6 +39,7 @@ app.use('/api/review', reviewRouter)
 app.use('/api/category', categoryRouter)
 app.use('/api/table', tableRouter)
 app.use('/api/printer', printerRouter)
+app.use('/api/print-agent', printAgentRouter)
 
 app.get('/',(req,res)=>{
     res.send("API Working")

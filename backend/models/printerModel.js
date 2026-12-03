@@ -6,6 +6,7 @@ const printerSchema = new mongoose.Schema({
     pdvName: { type: String, default: 'EspressoShot' },
     wifiCode: { type: String, default: 'ESPRESSO2026' },
     logo: { type: String, default: '' },
+    paperWidth: { type: Number, default: 80 },
 }, { timestamps: true })
 
 const printerModel = mongoose.models.printer || mongoose.model('printer', printerSchema);

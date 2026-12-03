@@ -8,23 +8,28 @@ const { PNG } = pngjs
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const LOGO_PATH = path.join(__dirname, '..', 'assets', 'logo.png')
 
-// 58mm thermal paper = 384 printable dots at 203dpi, roughly 32 characters (Font A)
-const PAPER_WIDTH_DOTS = 384
-const CHARS_PER_LINE = 32
+// 58mm = 384 printable dots / 32 chars, 80mm = 576 dots / 48 chars (Font A at 203dpi)
+const getPaperMetrics = (paperWidth) => {
+  const is58 = Number(paperWidth) === 58
+  return {
+    dots: is58 ? 384 : 576,
+    chars: is58 ? 32 : 48,
+  }
+}
 
 const ESC = 0x1b
 const GS = 0x1d
 
 const CMD = {
   init: Buffer.from([ESC, 0x40]),
-  codepage: Buffer.from([ESC, 0x74, 16]), // CP1252
   alignLeft: Buffer.from([ESC, 0x61, 0]),
   alignCenter: Buffer.from([ESC, 0x61, 1]),
   boldOn: Buffer.from([ESC, 0x45, 1]),
   boldOff: Buffer.from([ESC, 0x45, 0]),
   doubleOn: Buffer.from([GS, 0x21, 0x11]),
   doubleOff: Buffer.from([GS, 0x21, 0x00]),
-  cut: Buffer.from([GS, 0x56, 66, 0]),
+  // GS V 1 = partial cut (widely supported, including WDLink WD8270)
+  cut: Buffer.from([GS, 0x56, 1]),
   feed: (lines) => Buffer.from([ESC, 0x64, Math.max(0, Math.min(255, lines))]),
 }
 
@@ -42,16 +47,16 @@ const money = (value) => `${(Number(value) || 0).toFixed(2)} DH`
 const logoCache = new Map()
 
 // Convert a PNG buffer to a centered 1-bit ESC/POS raster (GS v 0)
-const rasterizeLogo = (buffer) => {
+const rasterizeLogo = (buffer, paperDots) => {
   const png = PNG.sync.read(buffer)
-  const maxWidth = 280
+  const maxWidth = paperDots >= 576 ? 400 : 280
   const maxHeight = 140
   const scale = Math.min(maxWidth / png.width, maxHeight / png.height, 1)
 
   const width = Math.max(1, Math.round(png.width * scale))
   const height = Math.max(1, Math.round(png.height * scale))
-  const left = Math.floor((PAPER_WIDTH_DOTS - width) / 2)
-  const bytesPerRow = Math.ceil(PAPER_WIDTH_DOTS / 8)
+  const left = Math.floor((paperDots - width) / 2)
+  const bytesPerRow = Math.ceil(paperDots / 8)
   const data = Buffer.alloc(bytesPerRow * height, 0)
 
   for (let y = 0; y < height; y += 1) {
@@ -88,15 +93,15 @@ const rasterizeLogo = (buffer) => {
 }
 
 // Load the brand logo: the uploaded URL if any, otherwise the local default
-const loadLogoRaster = async (logoUrl) => {
-  const cacheKey = logoUrl || '__default__'
+const loadLogoRaster = async (logoUrl, paperDots) => {
+  const cacheKey = `${logoUrl || '__default__'}_${paperDots}`
   if (logoCache.has(cacheKey)) return logoCache.get(cacheKey)
 
   let buffer = null
 
   if (logoUrl) {
     try {
-      const response = await fetch(logoUrl)
+      const response = await fetch(logoUrl, { signal: AbortSignal.timeout(5000) })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       buffer = Buffer.from(await response.arrayBuffer())
     } catch (error) {
@@ -115,24 +120,35 @@ const loadLogoRaster = async (logoUrl) => {
   }
 
   try {
-    const raster = rasterizeLogo(buffer)
+    const raster = rasterizeLogo(buffer, paperDots)
     logoCache.set(cacheKey, raster)
     return raster
   } catch (error) {
-    console.log('Logo imprimante invalide:', error.message)
+    console.log('Logo imprimante invalide, logo par défaut utilisé:', error.message)
+  }
+
+  // The uploaded image could not be read (e.g. old JPG): fall back to the local logo
+  try {
+    const fallback = fs.readFileSync(LOGO_PATH)
+    const raster = rasterizeLogo(fallback, paperDots)
+    logoCache.set(cacheKey, raster)
+    return raster
+  } catch (error) {
+    console.log('Logo par défaut introuvable:', error.message)
     logoCache.set(cacheKey, Buffer.alloc(0))
     return Buffer.alloc(0)
   }
 }
 
-export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amount, wifiCode, logoUrl }) => {
+export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amount, wifiCode, logoUrl, paperWidth }) => {
+  const { dots, chars } = getPaperMetrics(paperWidth)
   const parts = []
-  const divider = '-'.repeat(CHARS_PER_LINE)
+  const divider = '-'.repeat(chars)
   const ticketItems = Array.isArray(items) ? items : []
 
-  parts.push(CMD.init, CMD.codepage)
+  parts.push(CMD.init)
 
-  const logo = await loadLogoRaster(logoUrl)
+  const logo = await loadLogoRaster(logoUrl, dots)
   if (logo.length > 0) {
     parts.push(CMD.alignCenter, logo, text('\n'))
   }
@@ -160,9 +176,13 @@ export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amoun
   } else {
     ticketItems.forEach((item) => {
       const quantity = Number(item.quantity) || 0
-      const name = `${item.name ?? 'Article'} x ${quantity}`
+      const suffix = ` x ${quantity}`
       const total = money((Number(item.price) || 0) * quantity)
-      const leftWidth = CHARS_PER_LINE - total.length - 1
+      const leftWidth = chars - total.length - 1
+      const rawName = String(item.name ?? 'Article')
+      // Never cut the quantity, only shorten a name that is too long
+      const maxNameLength = Math.max(1, leftWidth - suffix.length)
+      const name = rawName.slice(0, maxNameLength) + suffix
       parts.push(line(`${padRight(name, leftWidth)} ${total}`))
     })
   }
@@ -172,12 +192,12 @@ export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amoun
   const total = money(amount)
   parts.push(
     CMD.boldOn,
-    line(`${padRight('TOTAL', CHARS_PER_LINE - total.length - 1)} ${total}`),
+    line(`${padRight('TOTAL', chars - total.length - 1)} ${total}`),
     CMD.boldOff
   )
 
   parts.push(line(divider), line(''))
-  parts.push(CMD.alignCenter, CMD.boldOn, line(`WIFI : ${wifiCode || ''}`), CMD.boldOff)
+  parts.push(CMD.alignCenter, CMD.boldOn, line(`Code WiFi : ${wifiCode || ''}`), CMD.boldOff)
   parts.push(CMD.feed(3), CMD.cut)
 
   return Buffer.concat(parts)
@@ -186,7 +206,54 @@ export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amoun
 // Send raw ESC/POS bytes to a network printer (usually port 9100)
 export const sendToPrinter = (ip, port, buffer) => {
   return new Promise((resolve, reject) => {
-    if (!ip) {
+    const host = String(ip || '').trim()
+    const printerPort = Number(port) || 9100
+
+    if (!host) {
+      return reject(new Error("Adresse IP de l'imprimante non configurée"))
+    }
+
+    const socket = new net.Socket()
+    let settled = false
+
+    const finish = (error) => {
+      if (settled) return
+      settled = true
+      try { socket.destroy() } catch {}
+      if (error) reject(error)
+      else resolve()
+    }
+
+    socket.setTimeout(15000)
+    socket.once('connect', () => {
+      socket.write(buffer, (writeError) => {
+        if (writeError) return finish(new Error(`Écriture imprimante échouée (${host}:${printerPort}) : ${writeError.message}`))
+        // Give the printer time to receive all bytes before closing the socket
+        setTimeout(() => {
+          try { socket.end() } catch {}
+        }, 400)
+      })
+    })
+    // Resolve after the connection closes (printer received data and we closed cleanly)
+    socket.once('close', () => finish())
+    socket.once('timeout', () =>
+      finish(new Error(`Impossible de joindre l'imprimante ${host}:${printerPort} (délai dépassé). Vérifiez l'IP et le réseau.`))
+    )
+    socket.once('error', (error) =>
+      finish(new Error(`Connexion imprimante échouée (${host}:${printerPort}) : ${error.message}`))
+    )
+
+    socket.connect(printerPort, host)
+  })
+}
+
+// Only test that the TCP port is open (no data is sent)
+export const checkPrinterConnection = (ip, port) => {
+  return new Promise((resolve, reject) => {
+    const host = String(ip || '').trim()
+    const printerPort = Number(port) || 9100
+
+    if (!host) {
       return reject(new Error("Adresse IP de l'imprimante non configurée"))
     }
 
@@ -202,13 +269,14 @@ export const sendToPrinter = (ip, port, buffer) => {
     }
 
     socket.setTimeout(8000)
-    socket.once('connect', () => {
-      socket.end(buffer)
-    })
-    socket.once('finish', () => finish())
-    socket.once('timeout', () => finish(new Error("Impossible de joindre l'imprimante (délai dépassé)")))
-    socket.once('error', (error) => finish(new Error(`Connexion imprimante échouée : ${error.message}`)))
+    socket.once('connect', () => finish())
+    socket.once('timeout', () =>
+      finish(new Error(`Délai dépassé en essayant de joindre ${host}:${printerPort}. Vérifiez que l'imprimante est allumée et connectée au même réseau.`))
+    )
+    socket.once('error', (error) =>
+      finish(new Error(`Connexion imprimante échouée (${host}:${printerPort}) : ${error.message}`))
+    )
 
-    socket.connect(Number(port) || 9100, ip)
+    socket.connect(printerPort, host)
   })
 }

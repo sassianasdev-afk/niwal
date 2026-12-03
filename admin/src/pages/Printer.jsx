@@ -9,6 +9,7 @@ const defaultConfig = {
   pdvName: 'EspressoShot',
   wifiCode: 'ESPRESSO2026',
   logo: '',
+  paperWidth: 80,
 }
 
 const Printer = ({ token }) => {
@@ -16,6 +17,7 @@ const Printer = ({ token }) => {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [logoFile, setLogoFile] = useState(null)
   const [uploadingLogo, setUploadingLogo] = useState(false)
   const [resettingLogo, setResettingLogo] = useState(false)
@@ -77,6 +79,33 @@ const Printer = ({ token }) => {
     }
   }
 
+  const waitForJob = async (jobId) => {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+
+      try {
+        const response = await axios.get(
+          backendUrl + `/api/printer/job/${jobId}`,
+          { headers: { token } }
+        )
+
+        if (response.data.success && response.data.status === 'done') {
+          toast.success('Ticket imprimé ✅')
+          return
+        }
+
+        if (response.data.success && response.data.status === 'error') {
+          toast.error(response.data.error || "L'imprimante n'a pas pu imprimer")
+          return
+        }
+      } catch (error) {
+        // keep polling
+      }
+    }
+
+    toast.info("Le ticket est toujours en attente. Vérifiez le PC de l'agent d'impression.")
+  }
+
   const onTestHandler = async () => {
     try {
       setTesting(true)
@@ -88,6 +117,10 @@ const Printer = ({ token }) => {
 
       if (response.data.success) {
         toast.success(response.data.message || 'Ticket de test envoyé')
+
+        if (response.data.jobId) {
+          await waitForJob(response.data.jobId)
+        }
       } else {
         toast.error(response.data.message || "Impossible d'imprimer le ticket de test")
       }
@@ -96,6 +129,24 @@ const Printer = ({ token }) => {
       toast.error(error.message || 'Erreur de connexion au serveur')
     } finally {
       setTesting(false)
+    }
+  }
+
+  const onCheckHandler = async () => {
+    try {
+      setChecking(true)
+      const response = await axios.get(backendUrl + '/api/printer/check', { headers: { token } })
+
+      if (response.data.success) {
+        toast.success(response.data.message || 'Imprimante joignable')
+      } else {
+        toast.error(response.data.message || 'Imprimante non joignable')
+      }
+    } catch (error) {
+      console.error('Printer check error:', error)
+      toast.error(error.message || 'Erreur de connexion au serveur')
+    } finally {
+      setChecking(false)
     }
   }
 
@@ -174,10 +225,16 @@ const Printer = ({ token }) => {
           🔄 Refresh
         </button>
       </div>
-      <p className='text-sm text-gray-500 mb-6'>
-        Imprimante thermique ESC/POS 58mm connectée au réseau. Le serveur backend envoie le ticket
-        directement à l'adresse IP de l'imprimante.
+      <p className='text-sm text-gray-500 mb-2'>
+        Imprimante thermique ESC/POS (58/80 mm) connectée au réseau. Le ticket est envoyé à
+        l'adresse IP de l'imprimante sur le port 9100.
       </p>
+      {config.mode === 'agent' && (
+        <p className='text-xs text-amber-700 mb-2'>
+          Mode agent : le PC du café doit faire tourner l'agent d'impression.
+        </p>
+      )}
+      <div className='mb-4' />
 
       <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
         <form
@@ -210,6 +267,18 @@ const Printer = ({ token }) => {
           </div>
 
           <div className='mb-6'>
+            <p className='text-sm mb-1'>Largeur du papier</p>
+            <select
+              onChange={onChange('paperWidth')}
+              value={config.paperWidth}
+              className='rounded-md w-full px-3 py-2 border border-gray-300'
+            >
+              <option value={80}>80 mm (WD8270 / standard)</option>
+              <option value={58}>58 mm</option>
+            </select>
+          </div>
+
+          <div className='mb-6'>
             <p className='text-sm mb-1'>Code WiFi (affiché en bas du ticket)</p>
             <input
               onChange={onChange('wifiCode')}
@@ -220,7 +289,7 @@ const Printer = ({ token }) => {
             />
           </div>
 
-          <div className='flex flex-col sm:flex-row gap-3'>
+          <div className='flex flex-col  gap-3'>
             <button
               type='submit'
               disabled={saving}
@@ -235,6 +304,14 @@ const Printer = ({ token }) => {
               className='w-full sm:w-auto px-6 py-2.5 rounded-md text-brown-900 border-2 border-brown-900 hover:bg-amber-50 transition disabled:opacity-50'
             >
               {testing ? 'Impression...' : '🖨️ Tester'}
+            </button>
+            <button
+              type='button'
+              onClick={onCheckHandler}
+              disabled={checking}
+              className='w-full sm:w-auto px-6 py-2.5 rounded-md text-brown-900 border-2 border-brown-900 hover:bg-amber-50 transition disabled:opacity-50'
+            >
+              {checking ? 'Vérification...' : '🔌 Tester la connexion'}
             </button>
           </div>
         </form>
@@ -259,6 +336,7 @@ const Printer = ({ token }) => {
                 onChange={onLogoChange}
                 className='block w-full text-xs text-gray-600'
               />
+              <p className='text-[11px] text-gray-500 mt-1'>PNG/JPG, max 2 Mo</p>
               <div className='flex flex-wrap gap-2 mt-2'>
                 <button
                   type='button'
@@ -303,7 +381,7 @@ const Printer = ({ token }) => {
               <span>9.00 DH</span>
             </div>
             <div className='my-2 border-t border-dashed border-gray-400' />
-            <p className='font-bold'>WIFI : {config.wifiCode || '-'}</p>
+            <p className='font-bold'>Code WiFi : {config.wifiCode || '-'}</p>
           </div>
 
           <p className='text-xs text-gray-500 mt-4 text-center'>

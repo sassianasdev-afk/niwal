@@ -150,6 +150,33 @@ const Orders = ({ token }) => {
     }
   }, [notifications, playSound])
 
+  const waitForJob = async (jobId) => {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+
+      try {
+        const response = await axios.get(
+          backendUrl + `/api/printer/job/${jobId}`,
+          { headers: { token } }
+        )
+
+        if (response.data.success && response.data.status === 'done') {
+          toast.success('Ticket imprimé ✅')
+          return
+        }
+
+        if (response.data.success && response.data.status === 'error') {
+          toast.error(response.data.error || "L'imprimante n'a pas pu imprimer")
+          return
+        }
+      } catch (error) {
+        // keep polling
+      }
+    }
+
+    toast.info("Le ticket est toujours en attente. Vérifiez le PC de l'agent d'impression.")
+  }
+
   // Send the order to the network printer via the backend (ESC/POS over IP)
   const printReceipt = async (order) => {
     if (!order?._id) {
@@ -166,6 +193,10 @@ const Orders = ({ token }) => {
 
       if (response.data.success) {
         toast.success(response.data.message || "Ticket envoyé à l'imprimante")
+
+        if (response.data.jobId) {
+          await waitForJob(response.data.jobId)
+        }
       } else {
         toast.error(response.data.message || 'Impression impossible')
       }
