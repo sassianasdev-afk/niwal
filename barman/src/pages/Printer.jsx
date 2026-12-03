@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { backendUrl } from '../App'
+import { assets } from '../assets/admin_assets/assets'
 
 const defaultConfig = {
   ip: '',
   pdvName: 'EspressoShot',
   wifiCode: 'ESPRESSO2026',
+  logo: '',
 }
 
 const Printer = ({ token }) => {
@@ -15,6 +17,10 @@ const Printer = ({ token }) => {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [logoFile, setLogoFile] = useState(null)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
+  const [resettingLogo, setResettingLogo] = useState(false)
+  const logoInputRef = useRef(null)
 
   const fetchConfig = async () => {
     if (!token) {
@@ -101,6 +107,66 @@ const Printer = ({ token }) => {
     }
   }
 
+  const onLogoChange = (e) => {
+    setLogoFile(e.target.files?.[0] || null)
+  }
+
+  const uploadLogoHandler = async () => {
+    if (!logoFile) {
+      toast.error('Veuillez choisir une image')
+      return
+    }
+
+    try {
+      setUploadingLogo(true)
+      const formData = new FormData()
+      formData.append('logo', logoFile)
+
+      const response = await axios.post(
+        backendUrl + '/api/printer/logo',
+        formData,
+        { headers: { token } }
+      )
+
+      if (response.data.success) {
+        toast.success(response.data.message || 'Logo mis à jour')
+        setConfig((prev) => ({ ...prev, ...(response.data.config || {}) }))
+        setLogoFile(null)
+        if (logoInputRef.current) logoInputRef.current.value = ''
+      } else {
+        toast.error(response.data.message || 'Upload impossible')
+      }
+    } catch (error) {
+      console.error('Printer logo upload error:', error)
+      toast.error(error.message || 'Erreur de connexion au serveur')
+    } finally {
+      setUploadingLogo(false)
+    }
+  }
+
+  const resetLogoHandler = async () => {
+    try {
+      setResettingLogo(true)
+      const response = await axios.post(
+        backendUrl + '/api/printer/logo/reset',
+        {},
+        { headers: { token } }
+      )
+
+      if (response.data.success) {
+        toast.success(response.data.message || 'Logo par défaut rétabli')
+        setConfig((prev) => ({ ...prev, ...(response.data.config || {}) }))
+      } else {
+        toast.error(response.data.message || 'Réinitialisation impossible')
+      }
+    } catch (error) {
+      console.error('Printer logo reset error:', error)
+      toast.error(error.message || 'Erreur de connexion au serveur')
+    } finally {
+      setResettingLogo(false)
+    }
+  }
+
   if (loading) {
     return <div className='p-10 text-center text-gray-500'>Chargement...</div>
   }
@@ -182,9 +248,56 @@ const Printer = ({ token }) => {
         </form>
 
         <div className='bg-white border-2 border-gray-200 rounded-xl p-4 sm:p-6 shadow-sm'>
+          <h4 className='text-lg font-semibold mb-4'>Logo du ticket</h4>
+
+          <div className='flex items-center gap-4 mb-6'>
+            <div className='w-24 h-16 shrink-0 border border-gray-200 rounded bg-gray-50 flex items-center justify-center overflow-hidden'>
+              <img
+                src={config.logo || assets.logo}
+                alt='Logo'
+                className='max-w-full max-h-full object-contain'
+              />
+            </div>
+
+            <div className='flex-1 min-w-0'>
+              <input
+                ref={logoInputRef}
+                type='file'
+                accept='image/*'
+                onChange={onLogoChange}
+                className='block w-full text-xs text-gray-600'
+              />
+              <div className='flex flex-wrap gap-2 mt-2'>
+                <button
+                  type='button'
+                  onClick={uploadLogoHandler}
+                  disabled={!logoFile || uploadingLogo}
+                  className='px-3 py-1.5 rounded text-xs text-white bg-brown-900 hover:bg-brown-800 transition disabled:opacity-50'
+                >
+                  {uploadingLogo ? 'Envoi...' : 'Téléverser le logo'}
+                </button>
+                {config.logo && (
+                  <button
+                    type='button'
+                    onClick={resetLogoHandler}
+                    disabled={resettingLogo}
+                    className='px-3 py-1.5 rounded text-xs text-brown-900 border border-brown-900 hover:bg-amber-50 transition disabled:opacity-50'
+                  >
+                    {resettingLogo ? '...' : 'Logo par défaut'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <h4 className='text-lg font-semibold mb-4'>Aperçu du ticket</h4>
 
           <div className='mx-auto w-[260px] bg-white border border-dashed border-gray-300 p-4 text-center font-mono text-[11px] leading-5 text-gray-800'>
+            <img
+              src={config.logo || assets.logo}
+              alt='Logo du ticket'
+              className='mx-auto max-h-16 mb-2 object-contain'
+            />
             <p className='text-lg font-bold'>{config.pdvName || 'EspressoShot'}</p>
             <p className='mt-2'>Serveur : {barmanName || '-'}</p>
             <p>Table : 1</p>
@@ -203,7 +316,7 @@ const Printer = ({ token }) => {
           </div>
 
           <p className='text-xs text-gray-500 mt-4 text-center'>
-            Le nom du serveur est celui du barman connecté.
+            L'image est imprimée en haut, puis le nom du PDV et le nom du serveur connecté.
           </p>
         </div>
       </div>

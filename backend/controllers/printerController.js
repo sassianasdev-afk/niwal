@@ -1,3 +1,4 @@
+import { v2 as cloudinary } from "cloudinary";
 import barmanModel from "../models/barmanModel.js";
 import orderModel from "../models/orderModel.js";
 import printerModel from "../models/printerModel.js";
@@ -10,6 +11,7 @@ const DEFAULTS = {
     ip: process.env.PRINTER_IP || '',
     pdvName: process.env.PDV_NAME || 'EspressoShot',
     wifiCode: process.env.WIFI_CODE || 'ESPRESSO2026',
+    logo: process.env.PRINTER_LOGO || '',
 }
 
 const loadConfig = async () => {
@@ -21,6 +23,7 @@ const publicConfig = (config) => ({
     ip: config.ip || '',
     pdvName: config.pdvName || 'EspressoShot',
     wifiCode: config.wifiCode || 'ESPRESSO2026',
+    logo: config.logo || '',
 })
 
 // Name printed as "Serveur : ..." – only barmen are considered servers.
@@ -47,12 +50,13 @@ const getPrinterConfig = async (req, res) => {
 
 const updatePrinterConfig = async (req, res) => {
     try {
-        const { ip, pdvName, wifiCode } = req.body
+        const { ip, pdvName, wifiCode, logo } = req.body
         const update = {}
 
         if (ip !== undefined) update.ip = String(ip).trim()
         if (pdvName !== undefined) update.pdvName = String(pdvName).trim() || 'EspressoShot'
         if (wifiCode !== undefined) update.wifiCode = String(wifiCode).trim()
+        if (logo !== undefined) update.logo = String(logo).trim()
 
         const config = await printerModel.findOneAndUpdate(
             { key: 'default' },
@@ -91,13 +95,14 @@ const printOrder = async (req, res) => {
 
         const serveur = await resolveServeur(req)
 
-        const ticket = buildReceipt({
+        const ticket = await buildReceipt({
             pdvName: config.pdvName,
             serveur,
             tableNumber: order.tableNumber,
             items: order.items,
             amount: order.amount,
             wifiCode: config.wifiCode,
+            logoUrl: config.logo,
         })
 
         await sendToPrinter(config.ip, PRINTER_PORT, ticket)
@@ -118,13 +123,14 @@ const testPrinter = async (req, res) => {
 
         const serveur = await resolveServeur(req)
 
-        const ticket = buildReceipt({
+        const ticket = await buildReceipt({
             pdvName: config.pdvName,
             serveur,
             tableNumber: '-',
             items: [{ name: 'Test imprimante', quantity: 1, price: 0 }],
             amount: 0,
             wifiCode: config.wifiCode,
+            logoUrl: config.logo,
         })
 
         await sendToPrinter(config.ip, PRINTER_PORT, ticket)
@@ -136,4 +142,59 @@ const testPrinter = async (req, res) => {
     }
 }
 
-export { getPrinterConfig, updatePrinterConfig, printOrder, testPrinter }
+// Upload the brand image printed at the top of the ticket (stored on Cloudinary)
+const uploadPrinterLogo = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.json({ success: false, message: "Veuillez choisir une image" })
+        }
+
+        if (!req.file.mimetype?.startsWith('image/')) {
+            return res.json({ success: false, message: "Le fichier doit être une image" })
+        }
+
+        const dataUri = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`
+
+        const result = await cloudinary.uploader.upload(dataUri, {
+            resource_type: 'image',
+            folder: 'niwal/printer',
+        })
+
+        const config = await printerModel.findOneAndUpdate(
+            { key: 'default' },
+            { $set: { logo: result.secure_url } },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        )
+
+        res.json({
+            success: true,
+            message: "Logo du ticket mis à jour",
+            config: publicConfig(config),
+        })
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message })
+    }
+}
+
+// Remove the uploaded logo and go back to the local default image
+const resetPrinterLogo = async (req, res) => {
+    try {
+        const config = await printerModel.findOneAndUpdate(
+            { key: 'default' },
+            { $set: { logo: '' } },
+            { new: true, upsert: true, setDefaultsOnInsert: true }
+        )
+
+        res.json({
+            success: true,
+            message: "Logo par défaut rétabli",
+            config: publicConfig(config),
+        })
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message })
+    }
+}
+
+export { getPrinterConfig, updatePrinterConfig, printOrder, testPrinter, uploadPrinterLogo, resetPrinterLogo }
