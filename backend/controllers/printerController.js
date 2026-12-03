@@ -10,7 +10,8 @@ import { isAgentOnline } from "./printAgentController.js";
 const PRINTER_PORT = Number(process.env.PRINTER_PORT) || 9100
 
 // 'direct' = backend and printer on the same network, 'agent' = cloud backend + local agent
-const PRINT_MODE = (process.env.PRINT_MODE || 'direct').toLowerCase()
+// On Vercel a serverless function cannot reach a LAN printer, so default to agent there.
+const PRINT_MODE = (process.env.PRINT_MODE || (process.env.VERCEL ? 'agent' : 'direct')).toLowerCase()
 
 const normalizePaperWidth = (value) => (Number(value) === 58 ? 58 : 80)
 

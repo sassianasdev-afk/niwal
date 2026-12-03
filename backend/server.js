@@ -21,7 +21,7 @@ dns.setServers(["8.8.8.8", "1.1.1.1"]);
 const app = express()
 const port = process.env.PORT || 4000
 
-connectDB()
+connectDB().catch((error) => console.error('DB connection error:', error))
 connectCloudinary()
 
 // middlewares
@@ -45,4 +45,9 @@ app.get('/',(req,res)=>{
     res.send("API Working")
 })
 
-app.listen(port,()=> console.log('Server started on PORT : '+ port))
+// On Vercel the app is exported as a serverless function, no need to listen
+if (!process.env.VERCEL) {
+    app.listen(port,()=> console.log('Server started on PORT : '+ port))
+}
+
+export default app

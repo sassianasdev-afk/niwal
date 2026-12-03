@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react'
 import axios from 'axios'
 import { assets } from '../assets/admin_assets/assets'
-
-const backendUrl = import.meta.env.VITE_BACKEND_URL
+import { backendUrl } from '../config'
 
 const STORAGE_KEY = 'niwal_barman_notifications'
 const PENDING_STATUSES = ['received', 'preparing', 'ready']

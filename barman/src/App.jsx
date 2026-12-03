@@ -10,8 +10,7 @@ import { NotificationProvider } from './context/NotificationContext'
 import Caisse from './pages/Caisse'
 import Printer from './pages/Printer'
 
-export const backendUrl = import.meta.env.VITE_BACKEND_URL
-export const currency = 'MAD :'
+export { backendUrl, currency } from './config'
 
 const App = () => {
 

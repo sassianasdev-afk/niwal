@@ -1,0 +1,7 @@
+{
+  "backendUrl": "https://niwalserverjs.vercel.app",
+  "agentKey": "CHANGE_ME",
+  "printerIp": "192.168.1.50",
+  "printerPort": 9100,
+  "pollMs": 5000
+}
