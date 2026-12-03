@@ -85,6 +85,22 @@ const addBarman = async (req, res) => {
     }
 }
 
+// route for a logged-in barman to get their own info
+const getBarmanInfo = async (req, res) => {
+    try {
+        const barman = await barmanModel.findById(req.barmanId).select('-password')
+
+        if (!barman) {
+            return res.json({ success: false, message: "Barman introuvable" })
+        }
+
+        res.json({ success: true, barman })
+    } catch (error) {
+        console.log(error);
+        res.json({ success: false, message: error.message })
+    }
+}
+
 // route for admin to list barmen
 const listBarmans = async (req, res) => {
     try {
@@ -183,4 +199,4 @@ const deleteBarman = async (req, res) => {
     }
 }
 
-export { barmanLogin, addBarman, listBarmans, updateBarman, deleteBarman }
+export { barmanLogin, getBarmanInfo, addBarman, listBarmans, updateBarman, deleteBarman }

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { jsPDF } from 'jspdf'
 import axios from 'axios'
 import { backendUrl, currency } from '../App'
 import { toast } from 'react-toastify'
@@ -8,60 +7,6 @@ import Skeleton from 'react-loading-skeleton'
 import 'react-loading-skeleton/dist/skeleton.css'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useNotifications } from '../context/NotificationContext'
-
-const TICKET_WIDTH = 58
-
-// Build a real 58mm PDF ticket: fixed width, one page, no browser chrome
-const buildTicketPdf = (order) => {
-  const items = Array.isArray(order.items) ? order.items : []
-  const height = Math.min(200, Math.max(55, 42 + items.length * 6))
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [TICKET_WIDTH, height] })
-  const center = TICKET_WIDTH / 2
-  let y = 9
-
-  doc.setFont('courier', 'bold')
-  doc.setFontSize(12)
-  doc.text('EspressoShot', center, y, { align: 'center' })
-  y += 7
-
-  doc.setFont('courier', 'normal')
-  doc.setFontSize(9)
-  doc.text(`Table ${order.tableNumber ?? '-'}`, center, y, { align: 'center' })
-  y += 5
-  doc.setFontSize(8)
-  doc.text(`#${String(order._id || '').slice(-6)}`, center, y, { align: 'center' })
-  y += 4
-
-  const rule = () => {
-    doc.setLineWidth(0.2)
-    doc.setLineDashPattern([1, 1], 0)
-    doc.line(3, y, TICKET_WIDTH - 3, y)
-    doc.setLineDashPattern([], 0)
-    y += 4
-  }
-  rule()
-
-  doc.setFontSize(9)
-  if (items.length === 0) {
-    doc.text('Aucun article', 3, y)
-    y += 5
-  } else {
-    items.forEach((item) => {
-      const left = `${item.name ?? 'Article'} x${Number(item.quantity) || 0}`.slice(0, 30)
-      const right = `${currency} ${(Number(item.price) || 0) * (Number(item.quantity) || 0)}`
-      doc.text(left, 3, y)
-      doc.text(right, TICKET_WIDTH - 3, y, { align: 'right' })
-      y += 5
-    })
-  }
-  rule()
-
-  doc.setFont('courier', 'bold')
-  doc.setFontSize(11)
-  doc.text('TOTAL', 3, y)
-  doc.text(`${currency} ${order.amount || 0}`, TICKET_WIDTH - 3, y, { align: 'right' })
-  return doc
-}
 
 const Orders = ({ token }) => {
 
@@ -205,27 +150,25 @@ const Orders = ({ token }) => {
     }
   }, [notifications, playSound])
 
-  // Send a real 58mm PDF ticket to the printer (no browser header/footer)
-  const printReceipt = (order) => {
+  // Send the order to the network printer via the backend (ESC/POS over IP)
+  const printReceipt = async (order) => {
+    if (!order?._id) {
+      toast.error('Commande invalide')
+      return
+    }
+
     try {
-      const url = buildTicketPdf(order).output('bloburl')
-      const iframe = document.createElement('iframe')
-      iframe.title = 'Ticket'
-      iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;'
-      iframe.src = url
-      iframe.onload = () => {
-        try {
-          iframe.contentWindow.focus()
-          iframe.contentWindow.print()
-        } catch {
-          window.open(url, '_blank')
-        }
-        setTimeout(() => {
-          URL.revokeObjectURL(url)
-          iframe.remove()
-        }, 60000)
+      const response = await axios.post(
+        backendUrl + '/api/printer/print',
+        { orderId: order._id },
+        { headers: { token } }
+      )
+
+      if (response.data.success) {
+        toast.success(response.data.message || "Ticket envoyé à l'imprimante")
+      } else {
+        toast.error(response.data.message || 'Impression impossible')
       }
-      document.body.appendChild(iframe)
     } catch (error) {
       console.error(error)
       toast.error(error.message || 'Impression impossible')

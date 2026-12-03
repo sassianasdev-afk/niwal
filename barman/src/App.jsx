@@ -8,6 +8,7 @@ import { ToastContainer } from 'react-toastify';
 import { useEffect } from 'react'
 import { NotificationProvider } from './context/NotificationContext'
 import Caisse from './pages/Caisse'
+import Printer from './pages/Printer'
 
 export const backendUrl = import.meta.env.VITE_BACKEND_URL
 export const currency = 'MAD :'
@@ -51,6 +52,7 @@ const App = () => {
                 <Routes>
                   <Route path='/orders' element={<Orders token={token} />} />
                   <Route path='/caisse' element={<Caisse token={token} />} />
+                  <Route path='/printer' element={<Printer token={token} />} />
                   <Route path='*' element={<Navigate to='/orders' replace />} />
                 </Routes>
               </div>
