@@ -140,7 +140,27 @@ const loadLogoRaster = async (logoUrl, paperDots) => {
   }
 }
 
-export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amount, wifiCode, logoUrl, paperWidth }) => {
+// Ticket date/time. The backend may run in UTC (Vercel), so use the cafe timezone.
+const formatDateTime = (value) => {
+  const date = value ? new Date(value) : new Date()
+  if (Number.isNaN(date.getTime())) return ''
+
+  try {
+    return new Intl.DateTimeFormat('fr-FR', {
+      timeZone: process.env.PRINT_TIMEZONE || 'Africa/Casablanca',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date)
+  } catch {
+    return date.toLocaleString('fr-FR')
+  }
+}
+
+export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amount, wifiCode, logoUrl, paperWidth, date }) => {
   const { dots, chars } = getPaperMetrics(paperWidth)
   const parts = []
   const divider = '-'.repeat(chars)
@@ -168,6 +188,11 @@ export const buildReceipt = async ({ pdvName, serveur, tableNumber, items, amoun
   }
 
   parts.push(line(`Table : ${tableNumber ?? '-'}`), line(''))
+
+  const printedAt = formatDateTime(date)
+  if (printedAt) {
+    parts.push(line(`Date : ${printedAt}`), line(''))
+  }
 
   parts.push(CMD.alignLeft, line(divider))
 

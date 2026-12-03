@@ -329,7 +329,10 @@ const Orders = ({ token }) => {
             const customerPhone = order.address?.phone || '-'
             const customerStreet = order.address?.street || '-'
             const paymentStatus = order.payment ? 'Payé' : 'En attente'
-            const orderDate = order.date ? new Date(order.date).toLocaleDateString() : '-'
+            const orderDate = order.date ? new Date(order.date).toLocaleDateString('fr-FR') : '-'
+            const orderTime = order.date
+              ? new Date(order.date).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+              : ''
 
             return (
               <div
@@ -367,7 +370,7 @@ const Orders = ({ token }) => {
                   <p className='py-0.5'>Articles : {Array.isArray(order.items) ? order.items.length : 0}</p>
                   <p className='py-0.5'>Méthode : Espèce (COD)</p>
                   <p className='py-0.5'>{paymentStatus}</p>
-                  <p className='py-0.5'>{orderDate}</p>
+                  <p className='py-0.5'>📅 {orderDate}{orderTime ? ` · ${orderTime}` : ''}</p>
                 </div>
 
                 <p className='text-sm sm:text-[15px] font-bold text-brown-900'>{currency} {order.amount || 0}</p>

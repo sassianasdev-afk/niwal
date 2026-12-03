@@ -127,6 +127,7 @@ const printOrder = async (req, res) => {
             wifiCode: config.wifiCode,
             logoUrl: config.logo,
             paperWidth: config.paperWidth,
+            date: order.date,
         })
 
         if (PRINT_MODE === 'agent') {
@@ -166,6 +167,7 @@ const testPrinter = async (req, res) => {
             wifiCode: config.wifiCode,
             logoUrl: config.logo,
             paperWidth: config.paperWidth,
+            date: Date.now(),
         })
 
         if (PRINT_MODE === 'agent') {
